@@ -6,6 +6,8 @@
 #include <regex>
 #include <vector>
 #include <cctype>
+#include <sstream>
+#include <algorithm>
 using namespace std;
 class Compiler{
     map<string, int> label_table;
@@ -21,9 +23,10 @@ public:
         current_pos=0;
         data_pos=0;
     }
-    int convertRegToInt(string& reg){
+    int convertRegToInt(const string& reg){
         if(reg[0]!='x'){
             cerr<<"Error while parsing reg string:"<<reg<<endl;
+            return 0;
         }
         return stoi(reg.substr(1));
     }
@@ -59,7 +62,7 @@ void Compiler::passOne(vector<string> &code,vector<int>& memory){
         istringstream iss(line);
         if(!(iss>>token)) continue;
         if(token[0]=='.'){
-            string label = token.substr(0,token.size()-1);
+            string label = token.substr(1,token.size()-2);
             label_table[label]=data_pos;
             int val;
             while(iss>>val) memory[data_pos++]=val; // set up the memory
@@ -75,6 +78,7 @@ void Compiler::passOne(vector<string> &code,vector<int>& memory){
 }
 vector<Instruction> Compiler::passTwo(vector<string>& code){
     vector<Instruction> insts;
+    current_pos=0;
     for(auto line:code){    
         Instruction inst;
         istringstream iss(line);
@@ -120,14 +124,19 @@ vector<Instruction> Compiler::passTwo(vector<string>& code){
             if(token=="j"){
                 string label;
                 iss>>label;
-                if(!label_table.count(label)){
-                    cerr<<"Jump to undefined label:"<<label<<endl;
-                };
                 inst.op=OpCode::J;
-                inst.imm=label_table[label]-current_pos;
+                if(isdigit(label[0])||label[0]=='-'){
+                    inst.imm=stoi(label);
+                }else{
+                    if(!label_table.count(label)){
+                        cerr<<"Jump to undefined label:"<<label<<endl;
+                    }
+                    inst.imm=label_table[label]-current_pos;
+                }
                 current_pos++;
                 insts.push_back(inst);
                 continue;
+
             }
             else if(token=="beq") inst.op=OpCode::BEQ;
             else if(token=="bne") inst.op=OpCode::BNE;
@@ -137,10 +146,14 @@ vector<Instruction> Compiler::passTwo(vector<string>& code){
             iss>>r1>>r2>>label;
             inst.src1=convertRegToInt(r1);
             inst.src2=convertRegToInt(r2);
-            if(!label_table.count(label)){
-                cerr<<"Jump to undefined label:"<<label<<endl;
-            };
-            inst.imm=label_table[label]-current_pos;
+            if(isdigit(label[0])||label[0]=='-'){
+                inst.imm=stoi(label);
+            }else{
+                if(!label_table.count(label)){
+                    cerr<<"Jump to undefined label:"<<label<<endl;
+                }
+                inst.imm=label_table[label]-current_pos;
+            }
         }
         else if(token=="lw"||token=="sw"){
             if(token=="lw") inst.op=OpCode::LW;
@@ -148,12 +161,16 @@ vector<Instruction> Compiler::passTwo(vector<string>& code){
             string r1, label, r2;
             iss>>r1>>label>>r2;
             inst.dest=convertRegToInt(r1);
-            if(!label_table.count(label)){
-                cerr<<"Jump to undefined label:"<<label<<endl;
-            };
-            inst.imm=label_table[label];
-            if(r2[0]=='x') inst.src1=convertRegToInt(r2);
-            else inst.imm=stoi(r2);
+            if(isdigit(label[0])||label[0]=='-'){
+                inst.imm=stoi(label);
+            }else{
+                if(!label_table.count(label)){
+                    cerr<<"Undefined label:"<<label<<endl;
+                }
+                inst.imm=label_table[label];
+            }
+            if(!r2.empty() && r2[0]=='x') inst.src1=convertRegToInt(r2);
+            else inst.src1=0;
         }
         else{
             cerr<<"Undefined token:"<<token<<endl;
